@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Manajemen Produk</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+
+<body class="bg-success">
+
+<div class="container py-4">
+  <h1 class="mb-4 text-center">˚₊‧꒰ა Transaksi $ Penjual  ໒꒱ ‧₊˚</h1>
+
+  <!-- Form Input -->
+  <div class="shadow-lg p-3 mb-5 bg-body-tertiary rounded">
+    <div class="row g-2">
+      <div class="col-md">
+              <input type="text" id="produk" class="form-control border-dark bg-primary-subtle" placeholder="Pilih Produk">
+      </div>
+      <div class="col-md">
+        <input type="number" id="jumlah" class="form-control border-warning bg-warning-subtle" placeholder="Jumlah">
+      </div>
+      <div class="col-md">
+        <input type="number" id="harga" class="form-control border-success bg-success-subtle" placeholder="Harga">
+      </div>
+      <div class="col-auto">
+        <button id="btnTambah" class="btn btn-primary" onclick="tambahTransaksi()">Tambah</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tabel Produk -->
+  <table class="table table-bordered bg-white">
+    <thead>
+      <tr>
+        <th>Produk</th>
+        <th>Jumlah</th>
+        <th>Harga</th>
+        <th>Subtotal</th>
+        <th>Aksi</th>
+      </tr>
+    </thead>
+    <tbody id="transaksiList"></tbody>
+  </table>
+</div>
+
+<script>
+  // Ganti dengan key Supabase kamu
+  const SUPABASE_URL = "https://pjjlymxjiheidusotaiz.supabase.co";
+  const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBqamx5bXhqaWhlaWR1c290YWl6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTc0NjUwMDIsImV4cCI6MjA3MzA0MTAwMn0.8DtSIbr3EENVD9PJLGy1Z6RzUCE3pmNPLxMmgdMKWss";
+
+  const { createClient } = supabase;
+  const db = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  function escapeHTML(str) {
+    return str.replace(/[&<>'"]/g, tag => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      "'": '&#39;',
+      '"': '&quot;'
+    }[tag]));
+  }
+
+  async function loadTransaksi() {
+    const { data, error } = await db.from("transaksi").select("*").order("id", { ascending: false });
+    if (error) {
+      Swal.fire("Error", "Gagal memuat produk: " + error.message, "error");
+      return;
+    }
+    const list = document.getElementById("transaksiList");
+    list.innerHTML = "";
+    data.forEach(item => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${escapeHTML(item.produk)}</td>
+        <td>${Number(item.jumlah).toLocaleString()}</td>
+        <td>Rp ${Number(item.harga).toLocaleString()}</td>
+        <td>Rp ${Number(item.subtotal).toLocaleString()}</td>
+        <td>
+          <button class="btn btn-warning btn-sm" onclick="editTransaksi(${item.id}, '${escapeHTML(item.produk)}', ${item.jumlah}, ${item.harga}, ${item.subtotal})">Edit</button>
+          <button class="btn btn-danger btn-sm" onclick="hapusTransaksi(${item.id})">Hapus</button>
+        </td>
+      `;
+      list.appendChild(tr);
+    });
+  }
+
+  async function tambahTransaksi() {
+    let produk = document.getElementById("produk").value.trim();
+    let jumlah = document.getElementById("jumlah").value.trim();
+    let harga = document.getElementById("harga").value.trim();
+    const btn = document.getElementById("btnTambah");
+
+    if (!produk || !jumlah || !harga ) {
+      Swal.fire("Oops!", "Semua kolom wajib diisi", "warning");
+      return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = "Memproses...";
+
+    let subtotal = jumlah*harga;
+    const { error } = await db.from("transaksi").insert([{ produk, jumlah, harga, subtotal }]);
+    btn.disabled = false;
+    btn.textContent = "Tambah";
+
+    if (error) {
+      Swal.fire("Error", "Gagal menambahkan transaksi: " + error.message, "error");
+      return;
+    }
+    Swal.fire("Sukses", "Transaksi berhasil ditambahkan", "success");
+    document.getElementById("produk").value = "";
+    document.getElementById("jumlah").value = "";
+    document.getElementById("harga").value = "";
+    document.getElementById("subtotal").value = "";
+    loadProduk();
+  }
+
+  async function hapusProduk(id) {
+    Swal.fire({
+      title: "Yakin hapus transaksi?",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "Ya, hapus"
+    }).then(async (result) => {
+      if (result.isConfirmed) {
+        const { error } = await db.from("transaksi").delete().eq("id", id);
+        if (error) {
+          Swal.fire("Error", "Gagal menghapus transaksi: " + error.message, "error");
+          return;
+        }
+        Swal.fire("Terhapus!", "Transaksi berhasil dihapus", "success");
+        loadTransaksi();
+      }
+    });
+  }
+
+  async function editTransaksi(id, produk, jumlah, harga, subtotal) {
+    const { value: formValues } = await Swal.fire({
+      title: "Edit Transaksi",
+      html:
+        `<input id="swProduk" class="swal2-input" value="${escapeHTML(produk)}">
+        <input id="swJumlah" type="number" class="swal2-input" value="${jumlah}">
+         <input id="swHarga" type="number" class="swal2-input" value="${harga}">
+         <input id="swSubtotal" type="number" class="swal2-input" value="${subtotal}">`,
+      focusConfirm: false,
+      preConfirm: () => {
+        return [
+          document.getElementById("swProduk").value.trim(),
+          document.getElementById("swJumlah").value.trim(),
+          document.getElementById("swHarga").value.trim(),
+          document.getElementById("swSubtotal").value.trim()
+        ];
+      }
+    });
+
+    if (formValues) {
+      const [newProduk, newJumlah, newHarga, newSubtotal] = formValues;
+      const { error } = await db.from("transaksi").update({
+        produk: newProduk,
+        jumlah: newJumlah,
+        harga: newHarga,
+        subtotal: newSubtotal
+      }).eq("id", id);
+
+      if (error) {
+        Swal.fire("Error", "Gagal mengupdate transaksi: " + error.message, "error");
+        return;
+      }
+      Swal.fire("Sukses", "Transaksi berhasil diupdate", "success");
+      loadTransaksi();
+    }
+  }
+
+  loadTransaksi();
+</script>
+
+</body>
+</html>
